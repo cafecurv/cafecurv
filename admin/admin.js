@@ -2976,6 +2976,7 @@
   const collapsibleToggles = Array.from(document.querySelectorAll('[data-collapsible-toggle]'));
   const displayOrderCategorySelect = document.querySelector('[data-display-order-category]');
   const displayOrderSectionSelect = document.querySelector('[data-display-order-section]');
+  const displayOrderCollectionSelect = document.querySelector('[data-display-order-collection]');
   const sectionOrderList = document.querySelector('[data-section-order-list]');
   const sectionOrderStatus = document.querySelector('[data-section-order-status]');
   const saveSectionOrderButton = document.querySelector('[data-save-section-order]');
@@ -3108,6 +3109,7 @@
   let variantRowCount = 1;
   let selectedDisplayOrderCategory = '';
   let selectedDisplayOrderSection = 'all';
+  let selectedDisplayOrderCollection = 'all';
   let latestDisplayOrderSections = [];
   let draftSectionOrder = [];
   let sectionOrderRequest = 0;
@@ -4749,10 +4751,11 @@
     };
 
     if (!categoryId) {
-      selectedSectionFilter = 'all';
-      productSectionFilter.appendChild(makeOption('Select category first', ''));
-      productSectionFilter.value = '';
-      productSectionFilter.disabled = true;
+      if (selectedSectionFilter !== '__curv_picks__') selectedSectionFilter = 'all';
+      productSectionFilter.appendChild(makeOption('All sections', 'all'));
+      productSectionFilter.appendChild(makeOption('CURV Picks', '__curv_picks__'));
+      productSectionFilter.value = selectedSectionFilter;
+      productSectionFilter.disabled = !isOwnerSignedIn;
       hideInlineSectionCreate();
       hideInlineSectionRename();
       updateSectionActionButtons();
@@ -4761,13 +4764,14 @@
 
     productSectionFilter.disabled = !isOwnerSignedIn;
     productSectionFilter.appendChild(makeOption('All sections', 'all'));
+    productSectionFilter.appendChild(makeOption('CURV Picks', '__curv_picks__'));
     sections.forEach((section) => {
       const label = section.is_active === false ? section.name + ' (inactive)' : section.name;
       productSectionFilter.appendChild(makeOption(label, section.id));
     });
     productSectionFilter.appendChild(makeOption('+ Add section...', '__create_section__'));
 
-    if (!sections.some((section) => section.id === selectedSectionFilter)) {
+    if (selectedSectionFilter !== '__curv_picks__' && !sections.some((section) => section.id === selectedSectionFilter)) {
       selectedSectionFilter = 'all';
     }
     productSectionFilter.value = selectedSectionFilter;
@@ -4826,6 +4830,7 @@
 
   const updateDisplayOrderButtons = () => {
     renderSectionOrder();
+    if (displayOrderCollectionSelect) displayOrderCollectionSelect.disabled = displayOrderSaving || !isOwnerSignedIn;
     const hasCategory = Boolean(selectedDisplayOrderCategory);
     const hasSortableSection = isDisplayOrderSectionSortable();
     const hasProducts = sortableProducts.length > 0;
@@ -5077,7 +5082,9 @@
     updateDisplayOrderButtons();
     setDisplayOrderStatus(isDirty
       ? 'Unsaved local changes. Save Display Order to update ' + getDisplayOrderSectionLabel() + '.'
-      : 'Ready to sort.');
+      : selectedDisplayOrderCollection === 'picks'
+        ? 'Showing CURV Picks only. Order is shared with the regular menu; choose a category and section to arrange items.'
+        : 'Ready to sort.');
   };
 
   const renderDisplayOrderEmpty = (title, message) => {
@@ -5215,6 +5222,7 @@
     if (!selectedDisplayOrderCategory || selectedDisplayOrderSection === 'all') return [];
     return sortProductsForDisplayOrder(latestProducts.filter((product) => {
       if (product.archived_at) return false;
+      if (selectedDisplayOrderCollection === 'picks' && product.is_curv_pick !== true) return false;
       if (product.category_id !== selectedDisplayOrderCategory) return false;
       if (selectedDisplayOrderSection === '__none__') return !product.category_section_id;
       return product.category_section_id === selectedDisplayOrderSection;
@@ -5312,6 +5320,8 @@
     draftSectionOrder = [];
     if (sectionOrderStatus) sectionOrderStatus.textContent = 'Select a category to arrange sections.';
     selectedDisplayOrderCategory = '';
+    selectedDisplayOrderCollection = 'all';
+    if (displayOrderCollectionSelect) displayOrderCollectionSelect.value = 'all';
     selectedDisplayOrderSection = 'all';
     latestDisplayOrderSections = [];
     displayOrderOriginalProducts = [];
@@ -5329,7 +5339,11 @@
   };
 
   const saveDisplayOrder = async () => {
-    if (displayOrderSaving) return;
+    if (displayOrderSaving || !isOwnerSignedIn) return;
+    const generation = menuAuthGeneration;
+    const categoryId = selectedDisplayOrderCategory;
+    const sectionId = selectedDisplayOrderSection;
+    const picksOnly = selectedDisplayOrderCollection === 'picks';
 
     if (!displayOrderDirty) {
       setDisplayOrderStatus('No display order changes to save.');
@@ -5356,6 +5370,7 @@
     }
 
     const mismatchedProduct = sortableProducts.find((product) => {
+      if (picksOnly && product.is_curv_pick !== true) return true;
       if (product.category_id !== selectedDisplayOrderCategory) return true;
       if (selectedDisplayOrderSection === '__none__') return Boolean(product.category_section_id);
       return product.category_section_id !== selectedDisplayOrderSection;
@@ -5379,17 +5394,20 @@
     setDisplayOrderStatus('Saving display order...');
 
     for (const product of savedOrder) {
+      if (generation !== menuAuthGeneration || !isOwnerSignedIn) return;
       let updateQuery = client
         .from('products')
         .update({ sort_order: product.sort_order })
         .eq('id', product.id)
-        .eq('category_id', selectedDisplayOrderCategory);
+        .eq('category_id', categoryId);
 
-      updateQuery = selectedDisplayOrderSection === '__none__'
+      updateQuery = sectionId === '__none__'
         ? updateQuery.is('category_section_id', null)
-        : updateQuery.eq('category_section_id', selectedDisplayOrderSection);
+        : updateQuery.eq('category_section_id', sectionId);
+      if (picksOnly) updateQuery = updateQuery.eq('is_curv_pick', true);
 
       const { data, error } = await updateQuery.select('id').single();
+      if (generation !== menuAuthGeneration || !isOwnerSignedIn) return;
 
       if (error || !data) {
         displayOrderSaving = false;
@@ -5545,7 +5563,9 @@
 
     const sectionFilteredProducts = selectedSectionFilter === 'all'
       ? categoryFilteredProducts
-      : categoryFilteredProducts.filter((product) => product.category_section_id === selectedSectionFilter);
+      : selectedSectionFilter === '__curv_picks__'
+        ? categoryFilteredProducts.filter((product) => product.is_curv_pick === true)
+        : categoryFilteredProducts.filter((product) => product.category_section_id === selectedSectionFilter);
 
     const statusFilteredProducts = sectionFilteredProducts.filter((product) => {
       if (selectedProductStatusFilter === 'draft') return !product.is_published;
@@ -7879,6 +7899,18 @@
 
   if (displayOrderSectionSelect) {
     displayOrderSectionSelect.addEventListener('change', handleDisplayOrderSectionChange);
+  }
+
+  if (displayOrderCollectionSelect) {
+    displayOrderCollectionSelect.addEventListener('change', () => {
+      const nextCollection = displayOrderCollectionSelect.value === 'picks' ? 'picks' : 'all';
+      if (!isOwnerSignedIn || displayOrderSaving || (displayOrderDirty && !window.confirm('Discard unsaved product order changes and switch items?'))) {
+        displayOrderCollectionSelect.value = selectedDisplayOrderCollection;
+        return;
+      }
+      selectedDisplayOrderCollection = nextCollection;
+      initializeDisplayOrderSection(selectedDisplayOrderSection);
+    });
   }
 
   if (resetDisplayOrderButton) {

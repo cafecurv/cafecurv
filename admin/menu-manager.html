@@ -19,7 +19,7 @@
   <script src="product-image-crop.js?v=1" defer></script>
   <script src="product-image-upload.js?v=2" defer></script>
   <script src="product-options-editor.js?v=phase3b-1" defer></script>
-  <script src="admin.js?v=restricted-cashier-1" defer></script>
+  <script src="admin.js?v=curv-picks-organizer-1" defer></script>
 </head>
 <body>
   <a class="skip-link" href="#main-content">Skip to main content</a>
@@ -383,13 +383,20 @@
           <div>
             <p class="eyebrow">Display Order</p>
             <h2 id="display-order-title">Sort Sections &amp; Products</h2>
-            <p>Choose a category to arrange its sections, or select a section to reorder its products.</p>
+            <p>Choose a category to arrange its sections, or select a section to reorder its products. Use CURV Picks only to arrange featured items. Item order is shared with the regular menu.</p>
           </div>
           <button type="button" class="admin-collapsible-toggle is-icon-toggle" data-collapsible-toggle data-collapsible-target="display-order-content" data-label-collapsed="&#9662;" data-label-expanded="&#9652;" data-aria-label-collapsed="Expand display order" data-aria-label-expanded="Collapse display order" aria-label="Expand display order" title="Expand display order" aria-expanded="false" aria-controls="display-order-content">&#9662;</button>
         </div>
 
         <div id="display-order-content" class="admin-collapsible-content" data-collapsible-content hidden>
           <div class="display-order-controls">
+            <label class="admin-field display-order-category-field" for="display-order-collection">
+              <span>Items</span>
+              <select id="display-order-collection" data-display-order-collection disabled>
+                <option value="all">All items</option>
+                <option value="picks">CURV Picks only</option>
+              </select>
+            </label>
             <label class="admin-field display-order-category-field" for="display-order-category">
               <span>Category</span>
               <select id="display-order-category" data-display-order-category disabled>
@@ -577,7 +584,7 @@
                 <select id="product-category-filter" data-product-filter-list aria-label="Filter products by category"></select>
               </label>
               <label class="admin-field product-filter-field" for="product-section-filter">
-                <span>Section</span>
+                <span>Section / collection</span>
                 <span class="category-select-row">
                   <select id="product-section-filter" data-product-section-filter aria-label="Filter products by section" disabled>
                     <option value="">Select category first</option>
